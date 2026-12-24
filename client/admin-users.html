@@ -1,0 +1,64 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Kelola User (Admin) - 23670010</title>
+  <link rel="stylesheet" href="/client/assets/css/style.css" />
+</head>
+<body>
+  <nav id="navbar" class="navbar"></nav>
+  <main class="container">
+    <div class="card">
+      <h2>Kelola Pengguna & Role (Khusus Admin)</h2>
+      <div id="msg"></div>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr><th>ID</th><th>Nama</th><th>Username</th><th>Email</th><th>Role</th><th>Ubah Role</th></tr>
+          </thead>
+          <tbody id="userRows"></tbody>
+        </table>
+      </div>
+    </div>
+  </main>
+  <footer>NABIL ULIL ALBAB (23670010)</footer>
+  <script src="/client/assets/js/api.js"></script>
+  <script>
+    renderNavbar();
+    async function loadUsers() {
+      const res = await apiFetch('/users?limit=50');
+      if (!res.ok) {
+        document.getElementById('msg').innerHTML = `<div class="alert alert-error">${escapeHtml(res.data.message)}</div>`;
+        return;
+      }
+      document.getElementById('userRows').innerHTML = res.data.data.map(u => `
+        <tr>
+          <td>${u.id}</td>
+          <td>${escapeHtml(u.nama)}</td>
+          <td>${escapeHtml(u.username)}</td>
+          <td>${escapeHtml(u.email)}</td>
+          <td><span class="badge badge-role">${escapeHtml(u.role)}</span></td>
+          <td>
+            <select onchange="changeRole(${u.id}, this.value)" style="margin:0; width:auto;">
+              <option value="anggota" ${u.role === 'anggota' ? 'selected' : ''}>anggota</option>
+              <option value="moderator" ${u.role === 'moderator' ? 'selected' : ''}>moderator</option>
+              <option value="admin" ${u.role === 'admin' ? 'selected' : ''}>admin</option>
+            </select>
+          </td>
+        </tr>
+      `).join('');
+    }
+    async function changeRole(id, role) {
+      const res = await apiFetch(`/users/${id}/role`, { method: 'PATCH', body: JSON.stringify({ role }) });
+      if (res.ok) {
+        document.getElementById('msg').innerHTML = '<div class="alert alert-success">Role diperbarui!</div>';
+        loadUsers();
+      } else {
+        document.getElementById('msg').innerHTML = `<div class="alert alert-error">${escapeHtml(res.data.message)}</div>`;
+      }
+    }
+    loadUsers();
+  </script>
+</body>
+</html>

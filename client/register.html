@@ -1,0 +1,55 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Daftar Akun - Komunitas Resep (23670010)</title>
+  <link rel="stylesheet" href="/client/assets/css/style.css" />
+</head>
+<body>
+  <nav id="navbar" class="navbar"></nav>
+  <main class="container" style="max-width:460px;">
+    <div class="card">
+      <h2>Daftar Akun Anggota</h2>
+      <div id="msg"></div>
+      <form id="formRegister">
+        <label>Nama Lengkap</label>
+        <input type="text" id="nama" required />
+        <label>Username (4-30 huruf/angka)</label>
+        <input type="text" id="username" required pattern="[a-zA-Z0-9]{4,30}" />
+        <label>Email</label>
+        <input type="email" id="email" required />
+        <label>Password (minimal 8 karakter)</label>
+        <input type="password" id="password" required minlength="8" />
+        <button type="submit" class="btn" style="width:100%;">Daftar</button>
+      </form>
+      <p style="font-size:0.88rem; margin-top:12px;">Sudah punya akun? <a href="/client/login.html">Login di sini</a></p>
+    </div>
+  </main>
+  <footer>NABIL ULIL ALBAB (23670010)</footer>
+  <script src="/client/assets/js/api.js"></script>
+  <script>
+    renderNavbar();
+    document.getElementById('formRegister').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const res = await apiFetch('/auth/register', {
+        method: 'POST',
+        body: JSON.stringify({
+          nama: document.getElementById('nama').value,
+          username: document.getElementById('username').value,
+          email: document.getElementById('email').value,
+          password: document.getElementById('password').value,
+        }),
+      });
+      const msg = document.getElementById('msg');
+      if (res.ok) {
+        msg.innerHTML = '<div class="alert alert-success">Pendaftaran berhasil! Silakan <a href="/client/login.html">login</a>.</div>';
+        e.target.reset();
+      } else {
+        const errs = res.data.errors ? Object.values(res.data.errors).join(', ') : res.data.message;
+        msg.innerHTML = `<div class="alert alert-error">${escapeHtml(errs)}</div>`;
+      }
+    });
+  </script>
+</body>
+</html>

@@ -1,0 +1,188 @@
+{
+  "info": {
+    "name": "Komunitas Resep API - 23670010 NABIL ULIL ALBAB",
+    "description": "Koleksi pengujian lengkap REST API Komunitas Resep (Auth, RBAC, Resep, Ulasan, Integrasi API, Logs).",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "variable": [
+    { "key": "baseUrl", "value": "http://localhost:8080" },
+    { "key": "token", "value": "" },
+    { "key": "adminToken", "value": "" },
+    { "key": "resepId", "value": "1" },
+    { "key": "ulasanId", "value": "1" }
+  ],
+  "item": [
+    {
+      "name": "01. Health Check",
+      "event": [{ "listen": "test", "script": { "exec": ["pm.test('Status 200', () => pm.response.to.have.status(200));", "pm.test('DB connected', () => pm.expect(pm.response.json().db_connected).to.be.true);"] } }],
+      "request": { "method": "GET", "url": "{{baseUrl}}/health" }
+    },
+    {
+      "name": "02. Register Anggota Baru",
+      "event": [{ "listen": "test", "script": { "exec": ["pm.test('Status 201 or 409 if already exists', () => pm.expect([201, 409]).to.include(pm.response.code));"] } }],
+      "request": {
+        "method": "POST",
+        "header": [{ "key": "Content-Type", "value": "application/json" }],
+        "body": { "mode": "raw", "raw": "{\n  \"nama\": \"Postman Tester\",\n  \"username\": \"postmantest1\",\n  \"email\": \"postmantest1@example.com\",\n  \"password\": \"Password123!\"\n}" },
+        "url": "{{baseUrl}}/auth/register"
+      }
+    },
+    {
+      "name": "03. Register Gagal Validasi (422)",
+      "event": [{ "listen": "test", "script": { "exec": ["pm.test('Status 422', () => pm.response.to.have.status(422));"] } }],
+      "request": {
+        "method": "POST",
+        "header": [{ "key": "Content-Type", "value": "application/json" }],
+        "body": { "mode": "raw", "raw": "{\n  \"nama\": \"\",\n  \"username\": \"ab\",\n  \"email\": \"salah\",\n  \"password\": \"123\"\n}" },
+        "url": "{{baseUrl}}/auth/register"
+      }
+    },
+    {
+      "name": "04. Login Anggota (Chaining Token)",
+      "event": [{ "listen": "test", "script": { "exec": ["pm.test('Status 200', () => pm.response.to.have.status(200));", "var json = pm.response.json();", "pm.test('Token exists', () => pm.expect(json.token).to.be.a('string'));", "pm.collectionVariables.set('token', json.token);"] } }],
+      "request": {
+        "method": "POST",
+        "header": [{ "key": "Content-Type", "value": "application/json" }],
+        "body": { "mode": "raw", "raw": "{\n  \"username\": \"budi_masak\",\n  \"password\": \"Password123!\"\n}" },
+        "url": "{{baseUrl}}/auth/login"
+      }
+    },
+    {
+      "name": "05. Login Gagal (401)",
+      "event": [{ "listen": "test", "script": { "exec": ["pm.test('Status 401', () => pm.response.to.have.status(401));"] } }],
+      "request": {
+        "method": "POST",
+        "header": [{ "key": "Content-Type", "value": "application/json" }],
+        "body": { "mode": "raw", "raw": "{\n  \"username\": \"budi_masak\",\n  \"password\": \"SalahBanget\"\n}" },
+        "url": "{{baseUrl}}/auth/login"
+      }
+    },
+    {
+      "name": "06. Login Admin (Chaining adminToken)",
+      "event": [{ "listen": "test", "script": { "exec": ["pm.test('Status 200', () => pm.response.to.have.status(200));", "var json = pm.response.json();", "pm.collectionVariables.set('adminToken', json.token);"] } }],
+      "request": {
+        "method": "POST",
+        "header": [{ "key": "Content-Type", "value": "application/json" }],
+        "body": { "mode": "raw", "raw": "{\n  \"username\": \"admin_nabil\",\n  \"password\": \"Password123!\"\n}" },
+        "url": "{{baseUrl}}/auth/login"
+      }
+    },
+    {
+      "name": "07. Auth Me (200)",
+      "event": [{ "listen": "test", "script": { "exec": ["pm.test('Status 200', () => pm.response.to.have.status(200));", "pm.test('Has username', () => pm.expect(pm.response.json().data.username).to.eql('budi_masak'));"] } }],
+      "request": {
+        "method": "GET",
+        "header": [{ "key": "Authorization", "value": "Bearer {{token}}" }],
+        "url": "{{baseUrl}}/auth/me"
+      }
+    },
+    {
+      "name": "08. Get Users Non-Admin (403)",
+      "event": [{ "listen": "test", "script": { "exec": ["pm.test('Status 403', () => pm.response.to.have.status(403));"] } }],
+      "request": {
+        "method": "GET",
+        "header": [{ "key": "Authorization", "value": "Bearer {{token}}" }],
+        "url": "{{baseUrl}}/users"
+      }
+    },
+    {
+      "name": "09. Get Users Admin (200)",
+      "event": [{ "listen": "test", "script": { "exec": ["pm.test('Status 200', () => pm.response.to.have.status(200));"] } }],
+      "request": {
+        "method": "GET",
+        "header": [{ "key": "Authorization", "value": "Bearer {{adminToken}}" }],
+        "url": "{{baseUrl}}/users?page=1&limit=10"
+      }
+    },
+    {
+      "name": "10. List Resep (Search & Sort)",
+      "event": [{ "listen": "test", "script": { "exec": ["pm.test('Status 200', () => pm.response.to.have.status(200));", "pm.test('Array data', () => pm.expect(pm.response.json().data).to.be.an('array'));"] } }],
+      "request": {
+        "method": "GET",
+        "url": "{{baseUrl}}/resep?page=1&limit=5&q=Rendang&sort=judul_asc"
+      }
+    },
+    {
+      "name": "11. Create Resep (201)",
+      "event": [{ "listen": "test", "script": { "exec": ["pm.test('Status 201', () => pm.response.to.have.status(201));", "pm.collectionVariables.set('resepId', pm.response.json().data.id);"] } }],
+      "request": {
+        "method": "POST",
+        "header": [
+          { "key": "Authorization", "value": "Bearer {{token}}" },
+          { "key": "Content-Type", "value": "application/json" }
+        ],
+        "body": { "mode": "raw", "raw": "{\n  \"judul\": \"Sate Ayam Madura\",\n  \"kategori\": \"Makanan Utama\",\n  \"asal_negara\": \"Indonesia\",\n  \"bahan\": \"Daging ayam, kacang tanah, kecap manis, bawang merah\",\n  \"langkah\": \"1. Tusuk ayam. 2. Bakar hingga matang. 3. Siram bumbu kacang.\"\n}" },
+        "url": "{{baseUrl}}/resep"
+      }
+    },
+    {
+      "name": "12. Update Resep (200)",
+      "event": [{ "listen": "test", "script": { "exec": ["pm.test('Status 200', () => pm.response.to.have.status(200));"] } }],
+      "request": {
+        "method": "PATCH",
+        "header": [
+          { "key": "Authorization", "value": "Bearer {{token}}" },
+          { "key": "Content-Type", "value": "application/json" }
+        ],
+        "body": { "mode": "raw", "raw": "{\n  \"judul\": \"Sate Ayam Madura Spesial\"\n}" },
+        "url": "{{baseUrl}}/resep/{{resepId}}"
+      }
+    },
+    {
+      "name": "13. Create Ulasan di Resep (201)",
+      "event": [{ "listen": "test", "script": { "exec": ["pm.test('Status 201', () => pm.response.to.have.status(201));", "pm.collectionVariables.set('ulasanId', pm.response.json().data.id);"] } }],
+      "request": {
+        "method": "POST",
+        "header": [
+          { "key": "Authorization", "value": "Bearer {{token}}" },
+          { "key": "Content-Type", "value": "application/json" }
+        ],
+        "body": { "mode": "raw", "raw": "{\n  \"rating\": 5,\n  \"komentar\": \"Bumbu kacangnya gurih sekali!\"\n}" },
+        "url": "{{baseUrl}}/resep/{{resepId}}/ulasan"
+      }
+    },
+    {
+      "name": "14. List Ulasan Saya (200)",
+      "event": [{ "listen": "test", "script": { "exec": ["pm.test('Status 200', () => pm.response.to.have.status(200));"] } }],
+      "request": {
+        "method": "GET",
+        "header": [{ "key": "Authorization", "value": "Bearer {{token}}" }],
+        "url": "{{baseUrl}}/ulasan"
+      }
+    },
+    {
+      "name": "15. Integrasi TheMealDB (200)",
+      "event": [{ "listen": "test", "script": { "exec": ["pm.test('Status 200', () => pm.response.to.have.status(200));", "pm.test('Source present', () => pm.expect(pm.response.json().source).to.include('TheMealDB'));"] } }],
+      "request": {
+        "method": "GET",
+        "url": "{{baseUrl}}/integrations/inspirasi?q=Rendang"
+      }
+    },
+    {
+      "name": "16. Integrasi REST Countries Info Negara Resep (200)",
+      "event": [{ "listen": "test", "script": { "exec": ["pm.test('Status 200', () => pm.response.to.have.status(200));", "pm.test('Source present', () => pm.expect(pm.response.json().source).to.include('REST Countries'));"] } }],
+      "request": {
+        "method": "GET",
+        "url": "{{baseUrl}}/resep/1/info-negara"
+      }
+    },
+    {
+      "name": "17. Get Logs Admin (200)",
+      "event": [{ "listen": "test", "script": { "exec": ["pm.test('Status 200', () => pm.response.to.have.status(200));"] } }],
+      "request": {
+        "method": "GET",
+        "header": [{ "key": "Authorization", "value": "Bearer {{adminToken}}" }],
+        "url": "{{baseUrl}}/logs?status=200&limit=10"
+      }
+    },
+    {
+      "name": "18. Delete Ulasan & Resep (200)",
+      "event": [{ "listen": "test", "script": { "exec": ["pm.test('Status 200', () => pm.response.to.have.status(200));"] } }],
+      "request": {
+        "method": "DELETE",
+        "header": [{ "key": "Authorization", "value": "Bearer {{token}}" }],
+        "url": "{{baseUrl}}/resep/{{resepId}}"
+      }
+    }
+  ]
+}

@@ -1,0 +1,47 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Login - Komunitas Resep (23670010)</title>
+  <link rel="stylesheet" href="/client/assets/css/style.css" />
+</head>
+<body>
+  <nav id="navbar" class="navbar"></nav>
+  <main class="container" style="max-width:460px;">
+    <div class="card">
+      <h2>Login</h2>
+      <div id="msg"></div>
+      <form id="formLogin">
+        <label>Username</label>
+        <input type="text" id="username" required placeholder="budi_masak / admin_nabil" />
+        <label>Password</label>
+        <input type="password" id="password" required />
+        <button type="submit" class="btn" style="width:100%;">Masuk</button>
+      </form>
+      <p style="font-size:0.88rem; margin-top:12px;">Belum punya akun? <a href="/client/register.html">Daftar di sini</a></p>
+    </div>
+  </main>
+  <footer>NABIL ULIL ALBAB (23670010)</footer>
+  <script src="/client/assets/js/api.js"></script>
+  <script>
+    renderNavbar();
+    document.getElementById('formLogin').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const res = await apiFetch('/auth/login', {
+        method: 'POST',
+        body: JSON.stringify({
+          username: document.getElementById('username').value,
+          password: document.getElementById('password').value,
+        }),
+      });
+      if (res.ok) {
+        setSession(res.data.token, res.data.user);
+        window.location.href = '/client/index.html';
+      } else {
+        document.getElementById('msg').innerHTML = `<div class="alert alert-error">${escapeHtml(res.data.message)}</div>`;
+      }
+    });
+  </script>
+</body>
+</html>

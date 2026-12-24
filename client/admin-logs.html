@@ -1,0 +1,60 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Log Aktivitas API (Admin) - 23670010</title>
+  <link rel="stylesheet" href="/client/assets/css/style.css" />
+</head>
+<body>
+  <nav id="navbar" class="navbar"></nav>
+  <main class="container">
+    <div class="card">
+      <div class="flex-row" style="justify-content:space-between;">
+        <h2 style="margin:0;">Log Aktivitas API</h2>
+        <div class="flex-row">
+          <input type="text" id="filterUser" placeholder="Filter username..." style="margin:0; width:150px;" />
+          <input type="number" id="filterStatus" placeholder="Status (200/401)" style="margin:0; width:130px;" />
+          <button onclick="loadLogs()" class="btn btn-sm">Filter</button>
+        </div>
+      </div>
+      <div id="msg" style="margin-top:10px;"></div>
+      <div class="table-wrap" style="margin-top:12px;">
+        <table>
+          <thead>
+            <tr><th>Waktu</th><th>Method</th><th>Path</th><th>Status</th><th>Username</th><th>IP</th><th>Durasi</th><th>Keterangan</th></tr>
+          </thead>
+          <tbody id="logRows"></tbody>
+        </table>
+      </div>
+    </div>
+  </main>
+  <footer>NABIL ULIL ALBAB (23670010)</footer>
+  <script src="/client/assets/js/api.js"></script>
+  <script>
+    renderNavbar();
+    async function loadLogs() {
+      const u = encodeURIComponent(document.getElementById('filterUser').value.trim());
+      const s = encodeURIComponent(document.getElementById('filterStatus').value.trim());
+      const res = await apiFetch(`/logs?username=${u}&status=${s}&limit=30`);
+      if (!res.ok) {
+        document.getElementById('msg').innerHTML = `<div class="alert alert-error">${escapeHtml(res.data.message)}</div>`;
+        return;
+      }
+      document.getElementById('logRows').innerHTML = res.data.data.map(l => `
+        <tr>
+          <td>${escapeHtml(l.waktu)}</td>
+          <td><strong>${escapeHtml(l.method)}</strong></td>
+          <td>${escapeHtml(l.path)}</td>
+          <td><span class="badge">${l.status}</span></td>
+          <td>${escapeHtml(l.username || '-')}</td>
+          <td>${escapeHtml(l.ip)}</td>
+          <td>${l.durasi_ms} ms</td>
+          <td>${escapeHtml(l.keterangan || '-')}</td>
+        </tr>
+      `).join('');
+    }
+    loadLogs();
+  </script>
+</body>
+</html>

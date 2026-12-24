@@ -1,0 +1,141 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Detail Resep - Komunitas Resep (23670010)</title>
+  <link rel="stylesheet" href="/client/assets/css/style.css" />
+</head>
+<body>
+  <nav id="navbar" class="navbar"></nav>
+  <main class="container">
+    <div id="resepDetail" class="card">Memuat detail resep...</div>
+    <div id="countryInfo" class="card">Memuat info negara asal (REST Countries)...</div>
+    <div class="card">
+      <h3>Ulasan Pengguna</h3>
+      <div id="ulasanMsg"></div>
+      <form id="formUlasan" style="display:none; margin-bottom:16px;">
+        <label>Rating (1-5)</label>
+        <select id="rating">
+          <option value="5">5 - Sangat Enak</option>
+          <option value="4">4 - Enak</option>
+          <option value="3">3 - Cukup</option>
+          <option value="2">2 - Kurang</option>
+          <option value="1">1 - Buruk</option>
+        </select>
+        <label>Komentar</label>
+        <textarea id="komentar" rows="2" required></textarea>
+        <button type="submit" class="btn btn-sm">Kirim Ulasan</button>
+      </form>
+      <div id="ulasanList"></div>
+    </div>
+  </main>
+  <footer>NABIL ULIL ALBAB (23670010)</footer>
+  <script src="/client/assets/js/api.js"></script>
+  <script>
+    renderNavbar();
+    const params = new URLSearchParams(window.location.search);
+    const resepId = params.get('id');
+    const user = getCurrentUser();
+    if (user) {
+      document.getElementById('formUlasan').style.display = 'block';
+    }
+
+    async function loadDetail() {
+      const res = await apiFetch(`/resep/${resepId}`);
+      const box = document.getElementById('resepDetail');
+      if (!res.ok) {
+        box.innerHTML = `<div class="alert alert-error">${escapeHtml(res.data.message)}</div>`;
+        return;
+      }
+      const r = res.data.data;
+      const canModify = user && (user.role === 'admin' || user.role === 'moderator' || user.id === r.user_id);
+      box.innerHTML = `
+        <span class="badge">${escapeHtml(r.kategori)}</span>
+        <span class="badge badge-role">${escapeHtml(r.asal_negara)}</span>
+        <h2 style="margin:8px 0;">${escapeHtml(r.judul)}</h2>
+        <p style="color:#64748b; font-size:0.9rem;">Penulis: ${escapeHtml(r.penulis?.nama)} (@${escapeHtml(r.penulis?.username)})</p>
+        <h4>Bahan-bahan:</h4>
+        <p style="white-space:pre-line;">${escapeHtml(r.bahan)}</p>
+        <h4>Langkah Pembuatan:</h4>
+        <p style="white-space:pre-line;">${escapeHtml(r.langkah)}</p>
+        ${canModify ? `<button onclick="deleteResep()" class="btn btn-danger btn-sm">Hapus Resep</button>` : ''}
+      `;
+    }
+
+    async function deleteResep() {
+      if (!confirm('Yakin hapus resep ini?')) return;
+      const res = await apiFetch(`/resep/${resepId}`, { method: 'DELETE' });
+      if (res.ok) window.location.href = '/client/index.html';
+      else alert(res.data.message);
+    }
+
+    async function loadCountry() {
+      const res = await apiFetch(`/resep/${resepId}/info-negara`);
+      const box = document.getElementById('countryInfo');
+      if (!res.ok) {
+        box.innerHTML = `<div class="alert alert-error">${escapeHtml(res.data.message)}</div>`;
+        return;
+      }
+      const c = res.data.data;
+      box.innerHTML = `
+        <h3>Info Negara Asal: ${escapeHtml(c.nama_umum)} ${res.data.cached ? '<span class="badge">Cache Fallback</span>' : ''}</h3>
+        <div class="flex-row">
+          ${c.bendera_png ? `<img src="${escapeHtml(c.bendera_png)}" alt="Bendera" style="height:48px; border:1px solid #e2e8f0;" />` : ''}
+          <div>
+            <div><strong>Nama Resmi:</strong> ${escapeHtml(c.nama_resmi)}</div>
+            <div><strong>Ibu Kota:</strong> ${escapeHtml(c.ibu_kota)} | <strong>Mata Uang:</strong> ${escapeHtml(c.mata_uang)}</div>
+            <small style="color:#64748b;">Sumber: ${escapeHtml(res.data.source)}</small>
+          </div>
+        </div>
+      `;
+    }
+
+    async function loadUlasan() {
+      const res = await apiFetch(`/resep/${resepId}/ulasan`);
+      const box = document.getElementById('ulasanList');
+      if (!res.ok || !res.data.data.length) {
+        box.innerHTML = '<p>Belum ada ulasan.</p>';
+        return;
+      }
+      box.innerHTML = res.data.data.map(u => {
+        const canDel = user && (user.role === 'admin' || user.role === 'moderator' || user.id === u.user_id);
+        return `
+          <div style="border-top:1px solid #e2e8f0; padding:10px 0;">
+            <strong>${escapeHtml(u.pengulas?.username)}</strong> — Rating: ${u.rating}/5
+            <p style="margin:4px 0;">${escapeHtml(u.komentar)}</p>
+            ${canDel ? `<button onclick="deleteUlasan(${u.id})" class="btn btn-danger btn-sm">Hapus</button>` : ''}
+          </div>
+        `;
+      }).join('');
+    }
+
+    async function deleteUlasan(id) {
+      const res = await apiFetch(`/ulasan/${id}`, { method: 'DELETE' });
+      if (res.ok) loadUlasan();
+      else alert(res.data.message);
+    }
+
+    document.getElementById('formUlasan').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const res = await apiFetch(`/resep/${resepId}/ulasan`, {
+        method: 'POST',
+        body: JSON.stringify({
+          rating: Number(document.getElementById('rating').value),
+          komentar: document.getElementById('komentar').value,
+        }),
+      });
+      if (res.ok) {
+        e.target.reset();
+        loadUlasan();
+      } else {
+        document.getElementById('ulasanMsg').innerHTML = `<div class="alert alert-error">${escapeHtml(res.data.message)}</div>`;
+      }
+    });
+
+    loadDetail();
+    loadCountry();
+    loadUlasan();
+  </script>
+</body>
+</html>

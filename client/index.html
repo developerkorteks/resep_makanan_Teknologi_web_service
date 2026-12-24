@@ -1,0 +1,159 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Beranda - Komunitas Resep (23670010)</title>
+  <link rel="stylesheet" href="/client/assets/css/style.css" />
+</head>
+<body>
+  <nav id="navbar" class="navbar"></nav>
+
+  <main class="container">
+    <div id="roleBanner" class="card"></div>
+
+    <div id="createResepCard" class="card" style="display:none;">
+      <h3>Tambah Resep Baru</h3>
+      <div id="createMsg"></div>
+      <form id="formCreateResep">
+        <label>Judul Resep</label>
+        <input type="text" id="judul" required placeholder="Contoh: Soto Ayam Lamongan" />
+        <div class="flex-row">
+          <div style="flex:1; min-width:180px;">
+            <label>Kategori</label>
+            <input type="text" id="kategori" required placeholder="Makanan Utama / Sup / Kue" />
+          </div>
+          <div style="flex:1; min-width:180px;">
+            <label>Asal Negara</label>
+            <input type="text" id="asal_negara" required value="Indonesia" />
+          </div>
+        </div>
+        <label>Bahan-bahan</label>
+        <textarea id="bahan" rows="2" required></textarea>
+        <label>Langkah Pembuatan</label>
+        <textarea id="langkah" rows="3" required></textarea>
+        <button type="submit" class="btn">Simpan Resep</button>
+      </form>
+    </div>
+
+    <div class="card">
+      <div class="flex-row" style="justify-content:space-between;">
+        <h2 style="margin:0;">Daftar Resep Komunitas</h2>
+        <div class="flex-row">
+          <input type="text" id="searchQ" placeholder="Cari resep..." style="margin:0; width:180px;" />
+          <select id="sortSelect" style="margin:0; width:140px;">
+            <option value="terbaru">Terbaru</option>
+            <option value="terlama">Terlama</option>
+            <option value="judul_asc">Judul A-Z</option>
+            <option value="judul_desc">Judul Z-A</option>
+          </select>
+          <button id="btnSearch" class="btn btn-sm">Cari</button>
+        </div>
+      </div>
+      <div id="resepList" class="grid" style="margin-top:16px;"></div>
+    </div>
+
+    <div class="card">
+      <div class="flex-row" style="justify-content:space-between;">
+        <h3 style="margin:0;">Inspirasi Resep Dunia (TheMealDB API)</h3>
+        <div class="flex-row">
+          <input type="text" id="mealQ" value="Rendang" style="margin:0; width:160px;" />
+          <button id="btnMeal" class="btn btn-sm btn-secondary">Cari Inspirasi</button>
+        </div>
+      </div>
+      <div id="mealList" class="grid" style="margin-top:14px;"></div>
+    </div>
+  </main>
+
+  <footer>Proyek Akhir Teknologi Web Service — NABIL ULIL ALBAB (23670010)</footer>
+
+  <script src="/client/assets/js/api.js"></script>
+  <script>
+    renderNavbar();
+    const user = getCurrentUser();
+    const banner = document.getElementById('roleBanner');
+    if (user) {
+      banner.innerHTML = `<strong>Halo, ${escapeHtml(user.nama)}!</strong> Anda login sebagai <span class="badge badge-role">${escapeHtml(user.role)}</span>.`;
+      document.getElementById('createResepCard').style.display = 'block';
+    } else {
+      banner.innerHTML = `Selamat datang di <strong>Komunitas Resep</strong>. <a href="/client/login.html">Login</a> atau <a href="/client/register.html">Daftar</a> untuk berbagi resep dan ulasan.`;
+    }
+
+    async function loadResep() {
+      const q = encodeURIComponent(document.getElementById('searchQ').value.trim());
+      const sort = encodeURIComponent(document.getElementById('sortSelect').value);
+      const res = await apiFetch(`/resep?q=${q}&sort=${sort}&limit=12`);
+      const container = document.getElementById('resepList');
+      if (!res.ok) {
+        container.innerHTML = `<div class="alert alert-error">${escapeHtml(res.data.message)}</div>`;
+        return;
+      }
+      if (!res.data.data.length) {
+        container.innerHTML = '<p>Belum ada resep yang cocok.</p>';
+        return;
+      }
+      container.innerHTML = res.data.data.map(r => `
+        <div class="card" style="margin:0;">
+          <span class="badge">${escapeHtml(r.kategori)}</span>
+          <span class="badge badge-role">${escapeHtml(r.asal_negara)}</span>
+          <h4 style="margin:8px 0 4px;">${escapeHtml(r.judul)}</h4>
+          <p style="font-size:0.85rem; color:#64748b; margin:0 0 10px;">
+            Oleh: ${escapeHtml(r.penulis?.username || '-')} | Rating: ${r.rata_rating ?? '-'} (${r.total_ulasan} ulasan)
+          </p>
+          <a href="/client/resep-detail.html?id=${r.id}" class="btn btn-sm">Lihat Detail & Ulasan</a>
+        </div>
+      `).join('');
+    }
+
+    async function loadMeals() {
+      const q = encodeURIComponent(document.getElementById('mealQ').value.trim() || 'Rendang');
+      const box = document.getElementById('mealList');
+      box.innerHTML = '<p>Memuat dari TheMealDB...</p>';
+      const res = await apiFetch(`/integrations/inspirasi?q=${q}`);
+      if (!res.ok) {
+        box.innerHTML = `<div class="alert alert-error">${escapeHtml(res.data.message)}</div>`;
+        return;
+      }
+      const items = res.data.data || [];
+      if (!items.length) {
+        box.innerHTML = '<p>Tidak ditemukan di TheMealDB.</p>';
+        return;
+      }
+      box.innerHTML = items.map(m => `
+        <div class="card" style="margin:0;">
+          ${m.foto ? `<img src="${escapeHtml(m.foto)}" alt="${escapeHtml(m.nama)}" style="width:100%; height:150px; object-fit:cover; border-radius:6px;" />` : ''}
+          <h4 style="margin:8px 0 4px;">${escapeHtml(m.nama)}</h4>
+          <p style="font-size:0.82rem; color:#64748b;">${escapeHtml(m.kategori)} — ${escapeHtml(m.asal_negara)}</p>
+          <p style="font-size:0.82rem;">${escapeHtml(m.ringkasan_langkah)}</p>
+          <small style="color:#64748b;">Sumber: ${escapeHtml(res.data.source)}</small>
+        </div>
+      `).join('');
+    }
+
+    document.getElementById('formCreateResep').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const body = {
+        judul: document.getElementById('judul').value,
+        kategori: document.getElementById('kategori').value,
+        asal_negara: document.getElementById('asal_negara').value,
+        bahan: document.getElementById('bahan').value,
+        langkah: document.getElementById('langkah').value,
+      };
+      const res = await apiFetch('/resep', { method: 'POST', body: JSON.stringify(body) });
+      const msg = document.getElementById('createMsg');
+      if (res.ok) {
+        msg.innerHTML = '<div class="alert alert-success">Resep berhasil ditambahkan!</div>';
+        e.target.reset();
+        loadResep();
+      } else {
+        msg.innerHTML = `<div class="alert alert-error">${escapeHtml(res.data.message)}</div>`;
+      }
+    });
+
+    document.getElementById('btnSearch').addEventListener('click', loadResep);
+    document.getElementById('btnMeal').addEventListener('click', loadMeals);
+    loadResep();
+    loadMeals();
+  </script>
+</body>
+</html>

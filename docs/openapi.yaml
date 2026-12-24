@@ -1,0 +1,582 @@
+openapi: 3.0.3
+info:
+  title: Komunitas Resep Masakan API
+  version: 1.0.0
+  description: |
+    REST API Proyek Akhir Teknologi Web Service — **NABIL ULIL ALBAB (23670010)**.
+    Dibangun dengan PHP + MariaDB/MySQL (PDO) menggunakan arsitektur modular ala Django.
+
+    ### Matriks Akses Role
+    - **anggota**: Daftar/Login, lihat resep & ulasan publik, buat/ubah/hapus resep & ulasan miliknya sendiri.
+    - **moderator**: Semua hak `anggota` + moderasi (ubah/hapus) resep & ulasan anggota lain.
+    - **admin**: Akses penuh + `GET /users`, `PATCH /users/{id}/role`, dan `GET /logs`.
+servers:
+  - url: http://localhost:8080
+    description: Server Lokal / Docker
+
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+
+  schemas:
+    ErrorResponse:
+      type: object
+      properties:
+        status:
+          type: string
+          example: error
+        message:
+          type: string
+          example: Pesan kesalahan
+        errors:
+          type: object
+          additionalProperties:
+            type: string
+
+    User:
+      type: object
+      properties:
+        id:
+          type: integer
+          example: 3
+        nama:
+          type: string
+          example: Budi Anggota
+        username:
+          type: string
+          example: budi_masak
+        email:
+          type: string
+          example: budi@komunitasresep.id
+        role:
+          type: string
+          enum: [admin, moderator, anggota]
+        created_at:
+          type: string
+          example: "2026-12-21 22:59:51"
+
+    ResepInput:
+      type: object
+      required: [judul, kategori, asal_negara, bahan, langkah]
+      properties:
+        judul:
+          type: string
+          example: Soto Ayam Lamongan
+        kategori:
+          type: string
+          example: Sup
+        asal_negara:
+          type: string
+          example: Indonesia
+        bahan:
+          type: string
+          example: 500g ayam, kunyit, serai, daun jeruk, bawang putih
+        langkah:
+          type: string
+          example: 1. Rebus ayam.\n2. Tumis bumbu halus.\n3. Sajikan dengan koya.
+
+    UlasanInput:
+      type: object
+      required: [rating, komentar]
+      properties:
+        resep_id:
+          type: integer
+          example: 1
+        rating:
+          type: integer
+          minimum: 1
+          maximum: 5
+          example: 5
+        komentar:
+          type: string
+          example: Rasanya sangat otentik dan lezat!
+
+paths:
+  /health:
+    get:
+      tags: [Sistem]
+      summary: Cek kesehatan API & koneksi database
+      responses:
+        '200':
+          description: API dan database aktif
+
+  /auth/register:
+    post:
+      tags: [Auth]
+      summary: Pendaftaran akun baru (otomatis role anggota)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [nama, username, email, password]
+              properties:
+                nama:
+                  type: string
+                  example: Dewi Lestari
+                username:
+                  type: string
+                  example: dewi1234
+                email:
+                  type: string
+                  example: dewi@example.com
+                password:
+                  type: string
+                  example: Password123!
+      responses:
+        '201':
+          description: Pendaftaran berhasil
+        '409':
+          description: Username atau email sudah terdaftar
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '422':
+          description: Validasi gagal
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+
+  /auth/login:
+    post:
+      tags: [Auth]
+      summary: Login dan dapatkan JWT Bearer Token (exp <= 1 jam)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [username, password]
+              properties:
+                username:
+                  type: string
+                  example: admin_nabil
+                password:
+                  type: string
+                  example: Password123!
+      responses:
+        '200':
+          description: Login berhasil
+        '401':
+          description: Username atau password salah
+        '422':
+          description: Input wajib belum diisi
+        '429':
+          description: Terlalu banyak percobaan login gagal (Rate limit)
+
+  /auth/me:
+    get:
+      tags: [Auth]
+      summary: Profil pengguna yang sedang login
+      security:
+        - bearerAuth: []
+      responses:
+        '200':
+          description: Profil pengguna
+        '401':
+          description: Token tidak ada, rusak, atau kedaluwarsa
+
+  /users:
+    get:
+      tags: [Users (Admin)]
+      summary: Daftar seluruh pengguna (khusus admin)
+      security:
+        - bearerAuth: []
+      parameters:
+        - in: query
+          name: page
+          schema:
+            type: integer
+            default: 1
+        - in: query
+          name: limit
+          schema:
+            type: integer
+            default: 10
+      responses:
+        '200':
+          description: Daftar pengguna
+        '401':
+          description: Belum login
+        '403':
+          description: Bukan admin
+
+  /users/{id}/role:
+    patch:
+      tags: [Users (Admin)]
+      summary: Ubah role pengguna (khusus admin)
+      security:
+        - bearerAuth: []
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: integer
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [role]
+              properties:
+                role:
+                  type: string
+                  enum: [admin, moderator, anggota]
+      responses:
+        '200':
+          description: Role diperbarui
+        '401':
+          description: Belum login
+        '403':
+          description: Bukan admin
+        '404':
+          description: Pengguna tidak ditemukan
+        '422':
+          description: Role tidak valid
+
+  /resep:
+    get:
+      tags: [Resep]
+      summary: Daftar resep dengan pagination, search, dan sort
+      parameters:
+        - in: query
+          name: page
+          schema:
+            type: integer
+            default: 1
+        - in: query
+          name: limit
+          schema:
+            type: integer
+            default: 10
+        - in: query
+          name: q
+          schema:
+            type: string
+          description: Kata kunci judul, kategori, atau asal negara
+        - in: query
+          name: sort
+          schema:
+            type: string
+            enum: [terbaru, terlama, judul_asc, judul_desc]
+      responses:
+        '200':
+          description: Daftar resep
+    post:
+      tags: [Resep]
+      summary: Tambah resep baru
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ResepInput'
+      responses:
+        '201':
+          description: Resep dibuat
+        '401':
+          description: Belum login
+        '422':
+          description: Validasi gagal
+
+  /resep/{id}:
+    get:
+      tags: [Resep]
+      summary: Detail resep
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: integer
+      responses:
+        '200':
+          description: Detail resep
+        '404':
+          description: Resep tidak ditemukan
+    patch:
+      tags: [Resep]
+      summary: Perbarui resep (pemilik, moderator, atau admin)
+      security:
+        - bearerAuth: []
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: integer
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ResepInput'
+      responses:
+        '200':
+          description: Resep diperbarui
+        '401':
+          description: Belum login
+        '403':
+          description: Bukan pemilik atau moderator/admin
+        '404':
+          description: Resep tidak ditemukan
+    delete:
+      tags: [Resep]
+      summary: Hapus resep (pemilik, moderator, atau admin)
+      security:
+        - bearerAuth: []
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: integer
+      responses:
+        '200':
+          description: Resep dihapus
+        '401':
+          description: Belum login
+        '403':
+          description: Bukan pemilik atau moderator/admin
+        '404':
+          description: Resep tidak ditemukan
+
+  /ulasan:
+    get:
+      tags: [Ulasan]
+      summary: Daftar ulasan (anggota hanya melihat miliknya; moderator/admin melihat semua)
+      security:
+        - bearerAuth: []
+      parameters:
+        - in: query
+          name: page
+          schema:
+            type: integer
+            default: 1
+        - in: query
+          name: limit
+          schema:
+            type: integer
+            default: 10
+        - in: query
+          name: q
+          schema:
+            type: string
+        - in: query
+          name: sort
+          schema:
+            type: string
+            enum: [terbaru, terlama, rating_tertinggi, rating_terendah]
+      responses:
+        '200':
+          description: Daftar ulasan
+        '401':
+          description: Belum login
+    post:
+      tags: [Ulasan]
+      summary: Buat ulasan baru
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UlasanInput'
+      responses:
+        '201':
+          description: Ulasan dibuat
+        '401':
+          description: Belum login
+        '404':
+          description: Resep tidak ditemukan
+        '422':
+          description: Validasi gagal
+
+  /ulasan/{id}:
+    get:
+      tags: [Ulasan]
+      summary: Detail ulasan (pemilik atau moderator/admin)
+      security:
+        - bearerAuth: []
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: integer
+      responses:
+        '200':
+          description: Detail ulasan
+        '403':
+          description: Bukan pemilik ulasan
+        '404':
+          description: Ulasan tidak ditemukan
+    patch:
+      tags: [Ulasan]
+      summary: Ubah ulasan (pemilik atau moderator/admin)
+      security:
+        - bearerAuth: []
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: integer
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UlasanInput'
+      responses:
+        '200':
+          description: Ulasan diperbarui
+        '403':
+          description: Bukan pemilik ulasan
+        '404':
+          description: Ulasan tidak ditemukan
+    delete:
+      tags: [Ulasan]
+      summary: Hapus ulasan (pemilik atau moderator/admin)
+      security:
+        - bearerAuth: []
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: integer
+      responses:
+        '200':
+          description: Ulasan dihapus
+        '403':
+          description: Bukan pemilik ulasan
+        '404':
+          description: Ulasan tidak ditemukan
+
+  /resep/{id}/ulasan:
+    get:
+      tags: [Ulasan]
+      summary: Daftar ulasan publik untuk suatu resep
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: integer
+      responses:
+        '200':
+          description: Daftar ulasan resep
+        '404':
+          description: Resep tidak ditemukan
+    post:
+      tags: [Ulasan]
+      summary: Tambah ulasan untuk resep tertentu
+      security:
+        - bearerAuth: []
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: integer
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [rating, komentar]
+              properties:
+                rating:
+                  type: integer
+                  example: 5
+                komentar:
+                  type: string
+                  example: Enak banget!
+      responses:
+        '201':
+          description: Ulasan ditambahkan
+        '401':
+          description: Belum login
+        '404':
+          description: Resep tidak ditemukan
+
+  /integrations/inspirasi:
+    get:
+      tags: [Integrasi API Pihak Ketiga]
+      summary: Cari inspirasi resep dari TheMealDB (server-side cURL + cache fallback)
+      parameters:
+        - in: query
+          name: q
+          schema:
+            type: string
+            default: Rendang
+      responses:
+        '200':
+          description: Data inspirasi resep dari TheMealDB
+        '503':
+          description: Layanan TheMealDB tidak tersedia
+
+  /resep/{id}/info-negara:
+    get:
+      tags: [Integrasi API Pihak Ketiga]
+      summary: Info negara asal resep dari REST Countries (server-side cURL + cache fallback)
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: integer
+      responses:
+        '200':
+          description: Data negara asal masakan
+        '404':
+          description: Resep tidak ditemukan
+        '503':
+          description: Layanan REST Countries tidak tersedia
+
+  /logs:
+    get:
+      tags: [Logs (Admin)]
+      summary: Riwayat log aktivitas API (khusus admin)
+      security:
+        - bearerAuth: []
+      parameters:
+        - in: query
+          name: status
+          schema:
+            type: integer
+        - in: query
+          name: username
+          schema:
+            type: string
+        - in: query
+          name: page
+          schema:
+            type: integer
+            default: 1
+        - in: query
+          name: limit
+          schema:
+            type: integer
+            default: 20
+      responses:
+        '200':
+          description: Daftar log API
+        '401':
+          description: Belum login
+        '403':
+          description: Bukan admin

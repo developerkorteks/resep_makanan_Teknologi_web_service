@@ -72,5 +72,3 @@
 
 ---
 
-## Pernyataan Penggunaan AI
-Proyek ini dikembangkan dengan bantuan asisten AI untuk perancangan struktur modular ala Django pada PHP, pembuatan skema database, dokumentasi OpenAPI/Postman, serta penulisan antarmuka client web. Seluruh kode telah diuji dan diverifikasi secara langsung oleh mahasiswa.
